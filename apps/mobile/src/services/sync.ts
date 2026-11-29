@@ -52,7 +52,7 @@ function toIntervalDays(days: number): 1 | 3 | 7 | 14 | 30 {
 function parseSyncData(rawJson: string): PortfolioSyncState {
   const parsed = syncSuccessResponseSchema.safeParse(JSON.parse(rawJson));
   if (!parsed.success) {
-    throw new Error('استجابة غير صالحة من خادم المزامنة');
+    throw new Error('INVALID_SYNC_PAYLOAD');
   }
   const d = parsed.data.data;
   return {
@@ -93,7 +93,11 @@ export async function syncPortfolioWithCloud(state: MobileAppState): Promise<Syn
     });
 
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
+      return {
+        ok: false,
+        mergedState: null,
+        error: 'تعذّر حفظ النسخة الاحتياطية حالياً. تحقّق من اتصالك بالإنترنت وحاول مرة أخرى.',
+      };
     }
 
     const text = await response.text();
@@ -101,9 +105,12 @@ export async function syncPortfolioWithCloud(state: MobileAppState): Promise<Syn
     await applyMergedPortfolioToDb(merged);
 
     return { ok: true, mergedState: merged, error: null };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'تعذّر الاتصال بخادم المزامنة';
-    return { ok: false, mergedState: null, error: message };
+  } catch {
+    return {
+      ok: false,
+      mergedState: null,
+      error: 'تعذّر حفظ النسخة الاحتياطية حالياً. تحقّق من اتصالك بالإنترنت وحاول مرة أخرى.',
+    };
   }
 }
 
@@ -113,7 +120,7 @@ export async function restorePortfolioFromCloud(
 ): Promise<SyncOutcome> {
   const cleanKey = syncKey.trim();
   if (cleanKey.length < 8) {
-    return { ok: false, mergedState: null, error: 'مفتاح المزامنة يجب أن يكون 8 أحرف على الأقل' };
+    return { ok: false, mergedState: null, error: 'مفتاح النسخ الاحتياطي يجب أن يكون ٨ أحرف على الأقل.' };
   }
 
   try {
@@ -128,15 +135,22 @@ export async function restorePortfolioFromCloud(
     }
 
     if (!getRes.ok) {
-      throw new Error(`HTTP ${getRes.status}`);
+      return {
+        ok: false,
+        mergedState: null,
+        error: 'تعذّر استرجاع النسخة الاحتياطية حالياً. تحقّق من اتصالك بالإنترنت وحاول مرة أخرى.',
+      };
     }
 
     const text = await getRes.text();
     const cloudState = parseSyncData(text);
     await applyMergedPortfolioToDb(cloudState);
     return { ok: true, mergedState: cloudState, error: null };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'تعذّر استعادة النسخة السحابية';
-    return { ok: false, mergedState: null, error: message };
+  } catch {
+    return {
+      ok: false,
+      mergedState: null,
+      error: 'تعذّر استرجاع النسخة الاحتياطية حالياً. تحقّق من اتصالك بالإنترنت وحاول مرة أخرى.',
+    };
   }
 }

@@ -247,9 +247,8 @@ export default function MySpaceScreen() {
   const handleShareSyncKey = async () => {
     try {
       await Share.share({ message: state.syncKey });
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : 'تعذر مشاركة المفتاح';
-      setStatusMessage(msg);
+    } catch {
+      setStatusMessage('تعذّر مشاركة مفتاح النسخ الاحتياطي حالياً.');
     }
   };
 

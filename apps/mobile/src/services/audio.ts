@@ -117,9 +117,9 @@ export function createAyahAudioController(): AyahAudioController {
                     player.play();
                   }
                 })
-                .catch((err: Error) => {
+                .catch(() => {
                   disposeActive();
-                  onError(err.message || 'تعذّر إعادة تشغيل التلاوة');
+                  onError('تعذّر إعادة تشغيل التلاوة حالياً.');
                 });
             } else {
               onPlaybackProgress?.(0, 0, false);
@@ -131,10 +131,9 @@ export function createAyahAudioController(): AyahAudioController {
 
         onRepeatAdvance?.(1, targetRepeats);
         player.play();
-      } catch (err) {
+      } catch {
         disposeActive();
-        const message = err instanceof Error ? err.message : 'تعذّر تشغيل التلاوة';
-        onError(message);
+        onError('تعذّر تشغيل التلاوة حالياً.');
       }
     },
 

@@ -88,6 +88,9 @@ export default function MemorizeSessionScreen() {
   const [ayahs, setAyahs] = useState<AyahEntry[]>(surah.ayahs);
   const [loadingAyahs, setLoadingAyahs] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadRetryNonce, setLoadRetryNonce] = useState(0);
+  const [reviseRetryNonce, setReviseRetryNonce] = useState(0);
+  const [reviseLoadError, setReviseLoadError] = useState<string | null>(null);
 
   const [acceptedTarget, setAcceptedTarget] = useState<number | null>(null);
   const [dismissedSuggestionId, setDismissedSuggestionId] = useState<string | null>(null);
@@ -438,12 +441,13 @@ export default function MemorizeSessionScreen() {
     return () => {
       cancelled = true;
     };
-  }, [currentSurahId]);
+  }, [currentSurahId, loadRetryNonce]);
 
   useEffect(() => {
     if (surahPlan.allLessons.length === 0) return;
     let cancelled = false;
     setLoadingReviseText(true);
+    setReviseLoadError(null);
     void loadVerifiedSurahAyahs(surah.id).then((res) => {
       if (cancelled) return;
       const nextMap: Record<string, string> = {};
@@ -451,12 +455,17 @@ export default function MemorizeSessionScreen() {
         nextMap[`${surah.id}:${a.number}`] = a.textAr;
       }
       setReviseAyahTexts(nextMap);
+      setReviseLoadError(
+        res.ayahs.length === 0
+          ? (res.error ?? 'يلزم الاتصال بالإنترنت لمرة واحدة لتحميل هذه السورة.')
+          : null,
+      );
       setLoadingReviseText(false);
     });
     return () => {
       cancelled = true;
     };
-  }, [surah.id, surahPlan.allLessons.length]);
+  }, [surah.id, surahPlan.allLessons.length, reviseRetryNonce]);
 
   const effectiveTarget = acceptedTarget ?? normalDailyTarget;
   const portionStartAyah =
@@ -1208,7 +1217,51 @@ export default function MemorizeSessionScreen() {
               >
                 {loadingReviseText &&
                 !reviseAyahTexts[`${activeReviseLesson.surahId}:${activeReviseLesson.startVerse}`] ? (
-                  <ActivityIndicator size="small" color={theme.primary} />
+                  <View style={styles.loadingBox}>
+                    <ActivityIndicator size="small" color={theme.primary} />
+                    <Text style={[styles.stepSub, { color: theme.mutedForeground }]}>
+                      جاري تجهيز الآيات...
+                    </Text>
+                  </View>
+                ) : !reviseAyahTexts[
+                    `${activeReviseLesson.surahId}:${activeReviseLesson.startVerse}`
+                  ] ? (
+                  <View style={styles.loadingBox}>
+                    <Ionicons
+                      name="cloud-offline-outline"
+                      size={26}
+                      color={theme.mutedForeground}
+                    />
+                    <Text
+                      style={[
+                        styles.stepSub,
+                        { color: theme.mutedForeground, textAlign: 'center', lineHeight: 20 },
+                      ]}
+                    >
+                      {reviseLoadError ?? 'يلزم الاتصال بالإنترنت لمرة واحدة لتحميل هذه السورة.'}
+                    </Text>
+                    <Pressable
+                      onPress={() => setReviseRetryNonce((n) => n + 1)}
+                      style={[
+                        styles.primaryBtn,
+                        {
+                          backgroundColor: theme.primary,
+                          paddingHorizontal: 18,
+                          marginTop: 4,
+                        },
+                      ]}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons
+                        name="refresh-outline"
+                        size={16}
+                        color={theme.primaryForeground}
+                      />
+                      <Text style={[styles.primaryBtnText, { color: theme.primaryForeground }]}>
+                        إعادة المحاولة
+                      </Text>
+                    </Pressable>
+                  </View>
                 ) : (
                   activeLessonVerseNumbers.map((ayahNum, idx) => {
                     const key = `${activeReviseLesson.surahId}:${ayahNum}`;
@@ -1221,7 +1274,7 @@ export default function MemorizeSessionScreen() {
                       ? isFullHidden
                         ? rawText
                         : getReviseDisplayText(activeReviseLesson, rawText)
-                      : 'جاري التحميل...';
+                      : 'جاري تجهيز الآيات...';
                     return (
                       <Pressable
                         key={key}
@@ -1244,8 +1297,12 @@ export default function MemorizeSessionScreen() {
                   })
                 )}
 
-                {reviseViewMode === 'hidden' ||
-                (reviseViewMode === 'partial' && activeReviseLesson.state !== 'strengthening') ? (
+                {reviseAyahTexts[
+                  `${activeReviseLesson.surahId}:${activeReviseLesson.startVerse}`
+                ] &&
+                (reviseViewMode === 'hidden' ||
+                  (reviseViewMode === 'partial' &&
+                    activeReviseLesson.state !== 'strengthening')) ? (
                   <View style={styles.hiddenOverlay} pointerEvents="none">
                     <View style={styles.hiddenPill}>
                       <Ionicons name="eye-off-outline" size={24} color={theme.mutedForeground} />
@@ -1465,7 +1522,7 @@ export default function MemorizeSessionScreen() {
                 <View style={styles.loadingBox}>
                   <ActivityIndicator size="small" color={theme.primary} />
                   <Text style={[styles.stepSub, { color: theme.mutedForeground }]}>
-                    جاري تحميل آيات {surah.nameAr} وحفظها في SQLite...
+                    جاري تجهيز آيات {surah.nameAr}...
                   </Text>
                 </View>
               ) : activeMemAyah ? (
@@ -1485,29 +1542,88 @@ export default function MemorizeSessionScreen() {
                       <Text style={[styles.transText, { color: theme.foreground }]}>
                         {tafsirMap[activeMemAyah.number] ??
                           (loadingTafsir
-                            ? 'جاري تحميل التفسير الميسّر...'
+                            ? 'جاري تجهيز التفسير الميسّر...'
                             : 'التفسير الميسّر غير متوفر حالياً دون اتصال.')}
                       </Text>
                     </View>
                   ) : null}
                 </>
               ) : (
-                <Text style={[styles.stepSub, { color: theme.mutedForeground }]}>
-                  {loadError ?? 'اتصل بالإنترنت لمرة واحدة لتحميل هذه السورة.'}
-                </Text>
+                <View style={styles.loadingBox}>
+                  <Ionicons
+                    name="cloud-offline-outline"
+                    size={28}
+                    color={theme.mutedForeground}
+                  />
+                  <Text
+                    style={[
+                      styles.stepSubBold,
+                      { color: theme.foreground, textAlign: 'center' },
+                    ]}
+                  >
+                    تعذّر تحميل سورة {surah.nameAr}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.stepSub,
+                      { color: theme.mutedForeground, textAlign: 'center', lineHeight: 20 },
+                    ]}
+                  >
+                    {loadError ??
+                      'يلزم الاتصال بالإنترنت لمرة واحدة لتحميل هذه السورة، وبعدها ستعمل دون اتصال.'}
+                  </Text>
+                  <View
+                    style={[
+                      styles.evalGrid,
+                      { flexDirection: isRtl ? 'row-reverse' : 'row', marginTop: 6, width: '100%' },
+                    ]}
+                  >
+                    <Pressable
+                      onPress={() => setLoadRetryNonce((n) => n + 1)}
+                      style={[
+                        styles.primaryBtn,
+                        { flex: 1, backgroundColor: theme.primary },
+                      ]}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons
+                        name="refresh-outline"
+                        size={18}
+                        color={theme.primaryForeground}
+                      />
+                      <Text style={[styles.primaryBtnText, { color: theme.primaryForeground }]}>
+                        إعادة المحاولة
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => router.back()}
+                      style={[
+                        styles.outlineBtn,
+                        { borderColor: theme.border, backgroundColor: theme.card },
+                      ]}
+                      accessibilityRole="button"
+                    >
+                      <Text style={[styles.outlineBtnText, { color: theme.foreground }]}>
+                        العودة
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
               )}
             </View>
 
-            <AudioPlayerBar
-              mode="memorize"
-              surahId={surah.id}
-              surahName={surah.nameAr}
-              ayahNumber={activeMemAyah?.number ?? 1}
-              externalRepeatCount={verseRepeatCount}
-              onRepeatProgress={() => {
-                setVerseRepeatCount((prev) => advanceRepeatCount(prev, state.mandatoryRepeats));
-              }}
-            />
+            {activeMemAyah ? (
+              <AudioPlayerBar
+                mode="memorize"
+                surahId={surah.id}
+                surahName={surah.nameAr}
+                ayahNumber={activeMemAyah.number}
+                externalRepeatCount={verseRepeatCount}
+                onRepeatProgress={() => {
+                  setVerseRepeatCount((prev) => advanceRepeatCount(prev, state.mandatoryRepeats));
+                }}
+              />
+            ) : null}
 
             {activeMemAyah ? (
               <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
@@ -1540,7 +1656,7 @@ export default function MemorizeSessionScreen() {
                     <Text style={[styles.transText, { color: theme.foreground }]}>
                       {tafsirMap[activeMemAyah.number] ??
                         (loadingTafsir
-                          ? 'جاري تحميل التفسير الميسّر...'
+                          ? 'جاري تجهيز التفسير الميسّر...'
                           : 'التفسير الميسّر غير متوفر حالياً دون اتصال.')}
                     </Text>
                   </View>
@@ -1548,63 +1664,63 @@ export default function MemorizeSessionScreen() {
               </View>
             ) : null}
 
-            <View style={[styles.evalGrid, { flexDirection: isRtl ? 'row-reverse' : 'row' }]}>
-              {memOffset > 0 ? (
+            {activeMemAyah ? (
+              <View style={[styles.evalGrid, { flexDirection: isRtl ? 'row-reverse' : 'row' }]}>
+                {memOffset > 0 ? (
+                  <Pressable
+                    onPress={handleMemPrevAyah}
+                    style={[
+                      styles.outlineBtn,
+                      {
+                        borderColor: theme.border,
+                        backgroundColor: theme.card,
+                        paddingHorizontal: 16,
+                      },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="الآية السابقة"
+                  >
+                    <Text style={[styles.outlineBtnText, { color: theme.foreground }]}>
+                      الآية السابقة
+                    </Text>
+                  </Pressable>
+                ) : null}
+
                 <Pressable
-                  onPress={handleMemPrevAyah}
+                  onPress={() => {
+                    if (memOffset + 1 < portionAyahs.length) {
+                      void handleMemNextAyah();
+                    } else {
+                      void handleReadyToTest();
+                    }
+                  }}
                   style={[
-                    styles.outlineBtn,
+                    styles.primaryBtn,
                     {
-                      borderColor: theme.border,
-                      backgroundColor: theme.card,
-                      paddingHorizontal: 16,
+                      flex: 1,
+                      flexDirection: isRtl ? 'row-reverse' : 'row',
+                      backgroundColor: theme.primary,
                     },
                   ]}
                   accessibilityRole="button"
-                  accessibilityLabel="الآية السابقة"
                 >
-                  <Text style={[styles.outlineBtnText, { color: theme.foreground }]}>
-                    الآية السابقة
+                  <Ionicons
+                    name={
+                      memOffset + 1 < portionAyahs.length
+                        ? dirArrow
+                        : 'checkmark-circle-outline'
+                    }
+                    size={20}
+                    color={theme.primaryForeground}
+                  />
+                  <Text style={[styles.primaryBtnText, { color: theme.primaryForeground }]}>
+                    {memOffset + 1 < portionAyahs.length
+                      ? `الآية التالية (${toArabicDigits(memOffset + 2)} من ${toArabicDigits(portionAyahs.length)})`
+                      : 'أنا جاهز للتسميع'}
                   </Text>
                 </Pressable>
-              ) : null}
-
-              <Pressable
-                disabled={!activeMemAyah}
-                onPress={() => {
-                  if (memOffset + 1 < portionAyahs.length) {
-                    void handleMemNextAyah();
-                  } else {
-                    void handleReadyToTest();
-                  }
-                }}
-                style={[
-                  styles.primaryBtn,
-                  {
-                    flex: 1,
-                    flexDirection: isRtl ? 'row-reverse' : 'row',
-                    backgroundColor: theme.primary,
-                    opacity: activeMemAyah ? 1 : 0.45,
-                  },
-                ]}
-                accessibilityRole="button"
-              >
-                <Ionicons
-                  name={
-                    memOffset + 1 < portionAyahs.length
-                      ? dirArrow
-                      : 'checkmark-circle-outline'
-                  }
-                  size={20}
-                  color={theme.primaryForeground}
-                />
-                <Text style={[styles.primaryBtnText, { color: theme.primaryForeground }]}>
-                  {memOffset + 1 < portionAyahs.length
-                    ? `الآية التالية (${toArabicDigits(memOffset + 2)} من ${toArabicDigits(portionAyahs.length)})`
-                    : 'أنا جاهز للتسميع'}
-                </Text>
-              </Pressable>
-            </View>
+              </View>
+            ) : null}
           </View>
         ) : null}
 

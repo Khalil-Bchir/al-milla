@@ -56,17 +56,19 @@ export async function submitFeedbackToApi(
 
     const rawText = await response.text();
     if (!response.ok) {
-      return { ok: false, error: 'تعذر إرسال الرسالة حالياً. حاول مرة أخرى.' };
+      return { ok: false, error: 'تعذّر إرسال الرسالة حالياً. يُرجى المحاولة مرة أخرى.' };
     }
 
     const parsed = feedbackResponseSchema.safeParse(JSON.parse(rawText));
     if (!parsed.success) {
-      return { ok: false, error: 'استجابة غير متوقعة من الخادم.' };
+      return { ok: false, error: 'تعذّر إرسال الرسالة حالياً. يُرجى المحاولة مرة أخرى.' };
     }
 
     return { ok: true, error: null };
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : 'تعذر الاتصال بالخادم';
-    return { ok: false, error: `تعذر إرسال الرسالة: ${msg}` };
+  } catch {
+    return {
+      ok: false,
+      error: 'تعذّر إرسال الرسالة حالياً. تحقّق من اتصالك بالإنترنت وحاول مرة أخرى.',
+    };
   }
 }

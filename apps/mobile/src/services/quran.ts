@@ -77,6 +77,18 @@ export interface MushafPageLoadResult {
   error: string | null;
 }
 
+const REQUEST_TIMEOUT_MS = 12_000;
+
+async function fetchWithTimeout(url: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function loadVerifiedSurahAyahs(surahId: number): Promise<SurahLoadResult> {
   const surah = getSurahById(surahId);
 
@@ -106,22 +118,34 @@ export async function loadVerifiedSurahAyahs(surahId: number): Promise<SurahLoad
   }
 
   try {
-    const response = await fetch(
+    const response = await fetchWithTimeout(
       `https://api.alquran.cloud/v1/surah/${surahId}/editions/quran-uthmani,ar.muyassar`,
     );
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
+      return {
+        ayahs: surah.ayahs,
+        fromCache: surah.ayahs.length > 0,
+        error: 'تعذّر تحميل آيات السورة حالياً. يُرجى المحاولة مرة أخرى.',
+      };
     }
     const rawText = await response.text();
     const parsed = alQuranCloudResponseSchema.safeParse(JSON.parse(rawText));
     if (!parsed.success || parsed.data.code !== 200 || !parsed.data.data || parsed.data.data.length < 2) {
-      throw new Error('استجابة غير مكتملة من مصدر المصحف');
+      return {
+        ayahs: surah.ayahs,
+        fromCache: surah.ayahs.length > 0,
+        error: 'تعذّر تحميل آيات السورة حالياً. يُرجى المحاولة مرة أخرى.',
+      };
     }
 
     const arEd = parsed.data.data[0];
     const tafsirEd = parsed.data.data[1];
     if (!arEd || !tafsirEd) {
-      throw new Error('بيانات السورة ناقصة');
+      return {
+        ayahs: surah.ayahs,
+        fromCache: surah.ayahs.length > 0,
+        error: 'تعذّر تحميل آيات السورة حالياً. يُرجى المحاولة مرة أخرى.',
+      };
     }
 
     const tafsirByNumber: Record<number, string> = {};
@@ -149,12 +173,11 @@ export async function loadVerifiedSurahAyahs(surahId: number): Promise<SurahLoad
     );
 
     return { ayahs, fromCache: false, error: null };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'تعذّر تحميل آيات السورة';
+  } catch {
     return {
       ayahs: surah.ayahs,
       fromCache: surah.ayahs.length > 0,
-      error: message,
+      error: 'يلزم الاتصال بالإنترنت لمرة واحدة لتحميل هذه السورة، وبعدها ستعمل دون اتصال.',
     };
   }
 }
@@ -164,7 +187,7 @@ export async function loadSurahArabicTafsir(surahId: number): Promise<Record<num
   if (cached) return cached;
 
   try {
-    const response = await fetch(`https://api.alquran.cloud/v1/surah/${surahId}/ar.muyassar`);
+    const response = await fetchWithTimeout(`https://api.alquran.cloud/v1/surah/${surahId}/ar.muyassar`);
     if (!response.ok) return {};
     const rawText = await response.text();
     const parsed = alQuranCloudSingleEditionSchema.safeParse(JSON.parse(rawText));
@@ -202,16 +225,24 @@ export async function loadMushafPage(pageNumber: number): Promise<MushafPageLoad
   }
 
   try {
-    const response = await fetch(
+    const response = await fetchWithTimeout(
       `https://api.alquran.cloud/v1/page/${clampedPage}/quran-uthmani`,
     );
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
+      return {
+        ayahs: [],
+        fromCache: false,
+        error: 'تعذّر تحميل الصفحة حالياً. يُرجى المحاولة مرة أخرى.',
+      };
     }
     const rawText = await response.text();
     const parsed = alQuranCloudPageResponseSchema.safeParse(JSON.parse(rawText));
     if (!parsed.success || parsed.data.code !== 200 || !parsed.data.data) {
-      throw new Error('تعذّر قراءة بيانات صفحة المصحف');
+      return {
+        ayahs: [],
+        fromCache: false,
+        error: 'تعذّر تحميل الصفحة حالياً. يُرجى المحاولة مرة أخرى.',
+      };
     }
 
     const ayahs: MushafPageAyah[] = parsed.data.data.ayahs.map((a) => ({
@@ -230,8 +261,11 @@ export async function loadMushafPage(pageNumber: number): Promise<MushafPageLoad
     );
 
     return { ayahs, fromCache: false, error: null };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'تعذّر تحميل صفحة المصحف';
-    return { ayahs: [], fromCache: false, error: message };
+  } catch {
+    return {
+      ayahs: [],
+      fromCache: false,
+      error: 'يلزم الاتصال بالإنترنت لتحميل هذه الصفحة.',
+    };
   }
 }

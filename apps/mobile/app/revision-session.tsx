@@ -92,6 +92,8 @@ export default function RevisionSessionScreen() {
   const [reviewedVersesCount, setReviewedVersesCount] = useState(0);
   const [ayahTextMap, setAyahTextMap] = useState<Record<string, string>>({});
   const [loadingSurahId, setLoadingSurahId] = useState<number | null>(null);
+  const [surahLoadError, setSurahLoadError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   const fadeAnim = useRef(new Animated.Value(1)).current;
   const doneCardScale = useRef(new Animated.Value(1.1)).current;
@@ -211,6 +213,7 @@ export default function RevisionSessionScreen() {
 
     let cancelled = false;
     setLoadingSurahId(activeItem.surahId);
+    setSurahLoadError(null);
     void loadVerifiedSurahAyahs(activeItem.surahId).then((res) => {
       if (cancelled) return;
       if (res.ayahs.length > 0) {
@@ -221,13 +224,17 @@ export default function RevisionSessionScreen() {
           }
           return next;
         });
+      } else {
+        setSurahLoadError(
+          res.error ?? 'يلزم الاتصال بالإنترنت لمرة واحدة لتحميل هذه السورة.',
+        );
       }
       setLoadingSurahId(null);
     });
     return () => {
       cancelled = true;
     };
-  }, [activeItem, ayahTextMap]);
+  }, [activeItem, ayahTextMap, retryNonce]);
 
   const activeVerseNumbers = useMemo(() => {
     if (!activeItem) return [];
@@ -472,13 +479,52 @@ export default function RevisionSessionScreen() {
                 ]}
               >
                 {loadingSurahId === activeItem.surahId && !firstRawText ? (
-                  <ActivityIndicator size="small" color={theme.primary} />
+                  <View style={styles.loadingBox}>
+                    <ActivityIndicator size="small" color={theme.primary} />
+                    <Text style={[styles.stepSub, { color: theme.mutedForeground, textAlign: 'center' }]}>
+                      جاري تجهيز الآيات...
+                    </Text>
+                  </View>
+                ) : !firstRawText ? (
+                  <View style={styles.loadingBox}>
+                    <Ionicons
+                      name="cloud-offline-outline"
+                      size={26}
+                      color={theme.mutedForeground}
+                    />
+                    <Text
+                      style={[
+                        styles.stepSub,
+                        { color: theme.mutedForeground, textAlign: 'center' },
+                      ]}
+                    >
+                      {surahLoadError ??
+                        'يلزم الاتصال بالإنترنت لمرة واحدة لتحميل هذه السورة.'}
+                    </Text>
+                    <Pressable
+                      onPress={() => setRetryNonce((n) => n + 1)}
+                      style={[
+                        styles.primaryBtn,
+                        { backgroundColor: theme.primary, paddingHorizontal: 18, marginTop: 4 },
+                      ]}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons
+                        name="refresh-outline"
+                        size={16}
+                        color={theme.primaryForeground}
+                      />
+                      <Text style={[styles.primaryBtnText, { color: theme.primaryForeground }]}>
+                        إعادة المحاولة
+                      </Text>
+                    </Pressable>
+                  </View>
                 ) : (
                   activeVerseNumbers.map((ayahNum, idx) => {
                     const raw = ayahTextMap[`${activeItem.surahId}:${ayahNum}`] ?? '';
                     const isFullHidden = viewMode === 'hidden';
                     const displayText = !raw
-                      ? 'جاري التحميل...'
+                      ? 'جاري تجهيز الآيات...'
                       : viewMode === 'partial'
                         ? maskVerseForStrengthening(raw, activeItem.hidingLevel)
                         : raw;
@@ -503,7 +549,7 @@ export default function RevisionSessionScreen() {
                   })
                 )}
 
-                {viewMode === 'hidden' ? (
+                {firstRawText && viewMode === 'hidden' ? (
                   <View style={styles.hiddenOverlay} pointerEvents="none">
                     <View style={styles.hiddenPill}>
                       <Ionicons name="eye-off-outline" size={24} color={theme.mutedForeground} />
@@ -666,6 +712,7 @@ const styles = StyleSheet.create({
   },
   hintChipText: { fontSize: 12, fontWeight: '700' },
   verseSurface: { borderRadius: RADII.control, padding: SPACING.lg, gap: 10 },
+  loadingBox: { alignItems: 'center', paddingVertical: 18, gap: 8 },
   clickableVerse: { borderRadius: RADII.control, padding: 8 },
   hiddenTextMask: { opacity: 0 },
   hiddenOverlay: {
