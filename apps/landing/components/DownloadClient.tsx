@@ -10,7 +10,7 @@ import { LandingSubpageShell } from '@/components/LandingSubpageShell';
 
 const GITHUB_RELEASES_URL = 'https://github.com/Khalil-Bchir/al-milla/releases';
 const DIRECT_APK_URL =
-  'https://github.com/Khalil-Bchir/al-milla/releases/download/v1.0.0/al-milla-release.apk';
+  'https://github.com/Khalil-Bchir/al-milla/releases/download/v1.0.0/al-milla-1.0.0-release.apk';
 
 interface InstallStep {
   step: string;
@@ -22,7 +22,7 @@ const INSTALL_STEPS: readonly InstallStep[] = [
   {
     step: '١',
     title: 'حمّل ملف التطبيق',
-    body: 'اضغط على زر التحميل المباشر ليبدأ تنزيل ملف al-milla-release.apk على هاتفك من GitHub Releases.',
+    body: 'اضغط على زر التحميل المباشر ليبدأ تنزيل ملف al-milla-1.0.0-release.apk على هاتفك من GitHub Releases.',
   },
   {
     step: '٢',
