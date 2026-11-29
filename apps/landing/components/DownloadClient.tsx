@@ -10,7 +10,7 @@ import { LandingSubpageShell } from '@/components/LandingSubpageShell';
 
 const GITHUB_RELEASES_URL = 'https://github.com/Khalil-Bchir/al-milla/releases';
 const DIRECT_APK_URL =
-  'https://github.com/Khalil-Bchir/al-milla/releases/latest/download/al-milla-release.apk';
+  'https://github.com/Khalil-Bchir/al-milla/releases/download/v1.0.0/al-milla-release.apk';
 
 interface InstallStep {
   step: string;
