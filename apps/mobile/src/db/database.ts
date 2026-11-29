@@ -691,6 +691,20 @@ export async function upsertLessonToDb(lesson: LessonRecord): Promise<void> {
   );
 }
 
+interface SurahIdRow {
+  surah_id: number;
+}
+
+export async function getCachedSurahIdsFromDb(): Promise<number[]> {
+  try {
+    const db = await getDatabase();
+    const rows = await db.getAllAsync<SurahIdRow>('SELECT surah_id FROM cached_surahs');
+    return rows.map((row) => row.surah_id);
+  } catch {
+    return [];
+  }
+}
+
 export async function getCachedSurahFromDb(surahId: number): Promise<AyahEntry[] | null> {
   try {
     const db = await getDatabase();

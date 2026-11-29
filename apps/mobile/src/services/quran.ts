@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  SURAHS,
   getSurahById,
   stripLeadingBasmalah,
   type AyahEntry,
@@ -8,6 +9,7 @@ import {
 import {
   getCachedMushafPageFromDb,
   getCachedSurahFromDb,
+  getCachedSurahIdsFromDb,
   saveCachedMushafPageToDb,
   saveCachedSurahToDb,
 } from '../db/database';
@@ -268,4 +270,71 @@ export async function loadMushafPage(pageNumber: number): Promise<MushafPageLoad
       error: 'يلزم الاتصال بالإنترنت لتحميل هذه الصفحة.',
     };
   }
+}
+
+export interface OfflineDownloadProgress {
+  completed: number;
+  total: number;
+  currentSurahId: number;
+  failedCount: number;
+}
+
+export interface OfflineDownloadSummary {
+  downloadedIds: number[];
+  failedIds: number[];
+  cancelled: boolean;
+}
+
+export async function getAvailableOfflineSurahIds(): Promise<number[]> {
+  const bundledIds = SURAHS.filter(
+    (s) => s.ayahs.length === s.totalAyahs && s.ayahs.length > 0,
+  ).map((s) => s.id);
+  const cachedIds = await getCachedSurahIdsFromDb();
+  return Array.from(new Set([...bundledIds, ...cachedIds])).sort((a, b) => a - b);
+}
+
+export async function downloadSurahsForOffline(
+  surahIds: readonly number[],
+  options?: {
+    onProgress?: (progress: OfflineDownloadProgress) => void;
+    signal?: AbortSignal;
+  },
+): Promise<OfflineDownloadSummary> {
+  const uniqueIds = Array.from(new Set(surahIds));
+  const total = uniqueIds.length;
+  const downloadedIds: number[] = [];
+  const failedIds: number[] = [];
+
+  for (let i = 0; i < total; i += 1) {
+    if (options?.signal?.aborted) {
+      return { downloadedIds, failedIds, cancelled: true };
+    }
+    const surahId = uniqueIds[i]!;
+    options?.onProgress?.({
+      completed: i,
+      total,
+      currentSurahId: surahId,
+      failedCount: failedIds.length,
+    });
+
+    const res = await loadVerifiedSurahAyahs(surahId);
+    if (!res.error && res.ayahs.length > 0) {
+      downloadedIds.push(surahId);
+    } else {
+      failedIds.push(surahId);
+    }
+
+    options?.onProgress?.({
+      completed: i + 1,
+      total,
+      currentSurahId: surahId,
+      failedCount: failedIds.length,
+    });
+  }
+
+  return {
+    downloadedIds,
+    failedIds,
+    cancelled: Boolean(options?.signal?.aborted),
+  };
 }

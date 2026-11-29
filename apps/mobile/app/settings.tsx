@@ -28,12 +28,14 @@ import { AppShell } from '../src/components/milla/AppShell';
 import { ArabesqueBackdrop } from '../src/components/milla/ArabesqueBackdrop';
 import { MillaPicker } from '../src/components/milla/MillaPicker';
 import { MillaSwitch } from '../src/components/milla/MillaSwitch';
+import { OfflineSurahsModal } from '../src/components/milla/OfflineSurahsModal';
 import { QuranText } from '../src/components/milla/QuranText';
 import { useMilla } from '../src/context/MillaContext';
 import type { PlaybackSpeed } from '../src/db/database';
 import { createAyahAudioController } from '../src/services/audio';
 import { checkRemoteApkUpdate } from '../src/services/apkUpdate';
 import { submitFeedbackToApi, type MobileFeedbackType } from '../src/services/feedback';
+import { getAvailableOfflineSurahIds } from '../src/services/quran';
 import { MIN_TOUCH_TARGET, RADII, SPACING } from '../src/theme/tokens';
 
 const TOTAL_QURAN_AYAHS = 6236;
@@ -46,7 +48,7 @@ const DIFFICULTY_PRESETS = [
   { value: 7, labelAr: 'تدريجي', labelEn: 'Gradual', labelFr: 'Progressif' },
 ] as const;
 
-type SettingsSheetKind = 'memorize' | 'display' | 'backup' | 'feedback';
+type SettingsSheetKind = 'memorize' | 'display' | 'offline' | 'backup' | 'feedback';
 
 export default function MySpaceScreen() {
   const {
@@ -81,6 +83,19 @@ export default function MySpaceScreen() {
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSent, setFeedbackSent] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [downloadedSurahIds, setDownloadedSurahIds] = useState<Set<number>>(new Set());
+
+  useEffect(() => {
+    let cancelled = false;
+    void getAvailableOfflineSurahIds().then((ids) => {
+      if (!cancelled) {
+        setDownloadedSurahIds(new Set(ids));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSheet]);
 
   const [draftReciter, setDraftReciter] = useState<ReciterId>(state?.reciter ?? 'hudhaify');
   const [draftSpeed, setDraftSpeed] = useState<PlaybackSpeed>(state?.playbackSpeed ?? 1.0);
@@ -533,6 +548,37 @@ export default function MySpaceScreen() {
               <Text style={[styles.settingSub, { color: theme.mutedForeground }]} numberOfLines={1}>
                 حجم الخط {formatNum(state.quranFontSize, language)} •{' '}
                 {state.mushafViewMode === 'page' ? copy.settingsModePages : copy.settingsModeVerses}
+              </Text>
+            </View>
+            <Ionicons name={dirChevron} size={18} color={theme.mutedForeground} />
+          </Pressable>
+
+          <Pressable
+            onPress={() => setActiveSheet('offline')}
+            style={[
+              styles.menuRow,
+              {
+                flexDirection: isRtl ? 'row-reverse' : 'row',
+                borderBottomColor: theme.border,
+                borderBottomWidth: 1,
+              },
+            ]}
+            accessibilityRole="button"
+          >
+            <View style={[styles.menuIconBox, { backgroundColor: theme.secondary }]}>
+              <Ionicons
+                name="download-outline"
+                size={18}
+                color={theme.isDark ? theme.foreground : theme.primary}
+              />
+            </View>
+            <View style={{ flex: 1, alignItems: isRtl ? 'flex-end' : 'flex-start', gap: 2 }}>
+              <Text style={[styles.settingTitle, { color: theme.foreground }]}>
+                تحميل السور دون اتصال
+              </Text>
+              <Text style={[styles.settingSub, { color: theme.mutedForeground }]} numberOfLines={1}>
+                تم تحميل {formatNum(downloadedSurahIds.size, language)} من{' '}
+                {formatNum(114, language)} سورة
               </Text>
             </View>
             <Ionicons name={dirChevron} size={18} color={theme.mutedForeground} />
@@ -1462,6 +1508,13 @@ export default function MySpaceScreen() {
           </View>
         </View>
       </Modal>
+
+      <OfflineSurahsModal
+        visible={activeSheet === 'offline'}
+        onClose={() => setActiveSheet(null)}
+        downloadedIds={downloadedSurahIds}
+        onDownloadedIdsChange={(ids) => setDownloadedSurahIds(new Set(ids))}
+      />
     </AppShell>
   );
 }
